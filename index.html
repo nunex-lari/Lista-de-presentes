@@ -14,10 +14,6 @@
   --btn:#3f5a28;--btn-t:#fbf5e8;--hov:#963417;--hov-t:#fbf5e8;--line:#3D3F21;
   color-scheme:light;
 }
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){--bg:#3D3F21;--card:#3D3F21;--ink:#EAD2B0;--muted:#cfc9a8;--terra:#f0a384;--sombra:#0f1009;--btn:#EAD2B0;--btn-t:#3D3F21;--hov:#CF893A;--hov-t:#1d2016;--line:#EAD2B0;color-scheme:dark}
-}
-:root[data-theme="dark"]{--bg:#3D3F21;--card:#3D3F21;--ink:#EAD2B0;--muted:#cfc9a8;--terra:#f0a384;--sombra:#0f1009;--btn:#EAD2B0;--btn-t:#3D3F21;--hov:#CF893A;--hov-t:#1d2016;--line:#EAD2B0;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background-color:var(--bg);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .24 0 0 0 0 .25 0 0 0 0 .13 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");color:var(--ink);font-family:"Montserrat",Arial,sans-serif;font-weight:400;font-size:16px;line-height:1.5}
@@ -136,12 +132,13 @@ const ITENS=[
 // ===== CONFIGURAÇÃO DO SUPABASE (cole os dois valores do painel: Project Settings > API) =====
 const SUPABASE_URL="https://krgvymxqkqyfnlupfvfv.supabase.co";      // ex.: https://abcdxyz.supabase.co
 const SUPABASE_KEY="sb_publishable_2AWooo1MH3uZMVyAEdOSUQ_a2vqIgdt";  // chave "anon public" (é pública por design)
+var erroDb="";
 const SB=()=>SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/reservas";
 const H=()=>{const h={apikey:SUPABASE_KEY,"Content-Type":"application/json"};if(SUPABASE_KEY.startsWith("eyJ"))h.Authorization="Bearer "+SUPABASE_KEY;return h}; // aceita a chave anon (eyJ...) ou a publishable (sb_publishable_...)
 function makeCol(){return{doc:id=>({
   async get(){const r=await fetch(SB()+"?id=eq."+encodeURIComponent(id)+"&select=id",{headers:H()});if(!r.ok)throw new Error("get "+r.status);return{exists:(await r.json()).length>0}},
-  async set(d){const r=await fetch(SB(),{method:"POST",headers:{...H(),Prefer:"return=minimal"},body:JSON.stringify({id,nome:d.nome,tipo:d.tipo,em:d.em})});if(!r.ok)throw new Error("set "+r.status);reservas[id]={nome:d.nome,tipo:d.tipo,em:d.em};setTimeout(render,0)},
-  async delete(){throw new Error("Para liberar um item, apague a linha no painel do Supabase (Table Editor).")}
+  async set(d){const token=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Math.random()).slice(2)+Date.now();const r=await fetch(SB(),{method:"POST",headers:{...H(),Prefer:"return=minimal"},body:JSON.stringify({id,nome:d.nome,tipo:d.tipo,em:d.em,token})});if(!r.ok)throw new Error("set "+r.status);guardar(id,token);reservas[id]={nome:d.nome,tipo:d.tipo,em:d.em};setTimeout(render,0)},
+  async delete(){const t=minhas()[id];if(!t)throw new Error("sem permissão");const r=await fetch(SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/rpc/cancelar_reserva",{method:"POST",headers:H(),body:JSON.stringify({p_id:id,p_token:t})});if(!r.ok||(await r.json())!==true)throw new Error("cancelar "+r.status)}
 })}}
 
 const $=s=>document.querySelector(s);
@@ -155,6 +152,16 @@ function chips(){
     b.onclick=()=>{cat=c;aberto=pixAberto=compraAberto=null;chips();render()};box.appendChild(b)});
 }
 
+const LS="cha_minhas";
+function minhas(){try{return JSON.parse(localStorage.getItem(LS)||"{}")}catch(e){return{}}}
+function guardar(id,t){try{const m=minhas();m[id]=t;localStorage.setItem(LS,JSON.stringify(m))}catch(e){}}
+function esquecer(id){try{const m=minhas();delete m[id];localStorage.setItem(LS,JSON.stringify(m))}catch(e){}}
+function cancelar(el,id){
+  const meu=!!minhas()[id];if(!(meu||isOwner))return;
+  const f=document.createElement("button");f.className="free";f.textContent=meu?"cancelar minha reserva":"liberar este item";
+  f.onclick=async()=>{f.disabled=true;try{await col.doc(id).delete();esquecer(id);delete reservas[id];render()}catch(e){f.disabled=false;f.textContent="Não deu para cancelar. Tente de novo."}};
+  el.appendChild(f);
+}
 const GUIA={"liquidificador": ["liquidificador 700w", "Procure potência de 700 W ou mais, copo de 2 L resistente (vidro ou tritan) e pelo menos 2 velocidades mais a função pulsar."], "jogo-panelas": ["jogo de panelas antiaderente", "Prefira fundo triplo ou espesso, revestimento antiaderente e cabos que não esquentam. Confira se serve no seu tipo de fogão."], "air-fryer": ["air fryer 4 litros", "Para casal, de 4 a 5 L resolvem. Procure cesto removível antiaderente, potência de 1500 W ou mais e controle de temperatura."], "jogo-pratos": ["jogo de pratos 12 peças", "Porcelana, vidro temperado ou cerâmica resistente duram mais no uso diário. Confira se pode ir ao micro-ondas e à lava-louças."], "copos": ["conjunto de copos vidro", "Vidro temperado ou de boa espessura dura mais. Veja se o kit tem 6 ou 12 copos e se pode ir à lava-louças."], "tacas": ["taças de vinho cristal", "Taças de cristal ecológico são mais resistentes e leves que as de vidro comum. Prefira haste firme e boca média."], "talheres": ["jogo de talheres inox 24 peças", "Procure aço inox 18/10 ou 18/0, com peso firme e acabamento sem rebarbas. Evite os muito leves, que entortam."], "cafeteira": ["cafeteira elétrica", "Decida entre a elétrica de filtro (mais barata) e a de cápsulas. Veja a capacidade da jarra, o corta-pingos e se o filtro é permanente."], "toalhas": ["jogo de toalhas algodão", "Prefira 100% algodão e gramatura acima de 400 g/m², que seca bem e dura mais. Cores lisas costumam desbotar menos."], "cesto": ["cesto de roupa suja", "Tecido ou vime com boa ventilação evita mofo. Veja a capacidade (50 L ou mais) e se tem tampa."], "cobertor": ["cobertor casal", "Microfibra ou manta de poliéster com gramatura de 300 g/m² ou mais é quente e fácil de lavar. Confira o tamanho (casal ou queen)."], "abajur": ["abajur de mesa", "Veja a tensão (bivolt ou 110/220 V), o tipo de soquete e se a lâmpada está inclusa. Prefira base estável e cúpula resistente."], "vasos": ["vasos para plantas", "Cerâmica tem acabamento melhor; plástico reforçado é mais leve e barato. Confira o furo de drenagem e se vem com prato."], "quadros": ["quadros decorativos", "Prefira impressão em boa resolução, moldura firme e vidro ou acrílico. Confira o tamanho real antes de comprar."], "tapete": ["tapete sala", "Fios de poliéster ou polipropileno são resistentes e fáceis de limpar. Veja a altura do pelo, o antiderrapante e o tamanho do espaço."], "vassoura": ["kit de limpeza vassoura rodo pá", "Procure cabo de alumínio ou metal e cerdas firmes. Kits com vassoura, rodo e pá costumam sair mais em conta."], "cabides": ["varal de chão", "Aço com pintura anticorrosiva e dobrável aguenta melhor. Veja a capacidade em kg e o comprimento total de varal."], "facas-tabuas": ["conjunto de facas e tábua de corte", "Lâminas de aço inox com cabo bem fixado e tábuas de bambu ou polietileno são práticas e duráveis. Kits com suporte organizam melhor."], "utensilios": ["talheres de servir inox", "Inox ou silicone (para panelas antiaderentes), com cabo bem preso. Veja se o kit traz colher, garfo e concha."], "porta-mantimentos": ["porta mantimentos vidro tampa hermética", "Potes com tampa hermética conservam melhor. Vidro é higiênico e não mancha; acrílico é mais leve."], "escorredor-louca": ["escorredor de louça", "Inox ou aço com boa base e bandeja coletora. Confira o tamanho da pia e a capacidade de pratos e copos."], "escorredor-macarrao": ["escorredor de macarrão", "Inox com furos finos e cabos firmes é o mais durável. Verifique o diâmetro e se tem pezinhos."], "travessa": ["travessa de vidro refratária", "Vidro temperado ou cerâmica que vai ao forno e ao micro-ondas. Veja o tamanho e se vem com tampa."], "sanduicheira": ["sanduicheira antiaderente", "Placas antiaderentes fáceis de limpar, potência de 750 W ou mais e trava para fechar. Verifique o tamanho do pão que cabe."], "mixer": ["mixer 400w", "Potência de 400 W ou mais, haste em inox e copo medidor incluso. Veja se tem velocidades variáveis."], "aspirador": ["aspirador de pó vertical", "Compare potência (acima de 1200 W), ruído e filtro HEPA. O portátil é prático, mas o vertical rende mais."], "pano-prato": ["kit pano de prato algodão", "Algodão absorve melhor que misturas. Kits com 5 ou 6 panos costumam sair mais em conta por unidade."], "porta-temperos": ["porta temperos giratório", "Vidro com tampa dosadora e suporte firme. Veja se o kit já vem com os potes."], "lixeira": ["lixeira cozinha 10 litros", "Pedal e tampa que fecha bem evitam odores. Veja a capacidade (10 L ou mais) e o material (inox ou plástico reforçado)."], "dispenser-detergente": ["dispenser de detergente", "Prefira bomba firme e reservatório de boa capacidade. Veja se aceita refil sem vazar."], "suporte-banheiro": ["suporte de papel higiênico banheiro", "Aço inox ou alumínio não enferrujam no banheiro. Veja se a fixação é por parafuso ou adesivo."], "roupa-cama": ["jogo de cama queen 4 peças", "Procure algodão ou percal com 200 fios ou mais, 4 peças com lençol de elástico e medidas queen. Confira o tamanho do colchão."], "travesseiro": ["travesseiro 50x70", "Fibra siliconizada é macia e viscoelástico é firme. Prefira capa de algodão e confira a altura para o seu jeito de dormir."], "espelho": ["espelho de corpo inteiro", "Moldura firme, fixação segura e vidro de boa espessura. Confira o tamanho (150 cm ou mais) antes de comprar."], "cortina": ["cortina para sala quarto", "Meça a largura e a altura do local. Blackout é ideal para quarto e voal ou linho para sala. Confira o tipo de varão."], "lixeira-banheiro": ["lixeira de banheiro com tampa", "Tampa basculante ou pedal e material fácil de limpar. Capacidade de 3 a 5 L é suficiente."], "filtro-agua": ["purificador de água de bancada", "Procure certificação do Inmetro ou NSF e veja o custo e a troca do refil. Com ou sem refrigeração muda bastante o preço."], "lencol": ["lençol queen com elástico", "Procure algodão ou percal com 180 fios ou mais e lençol com elástico nas medidas do seu colchão. Confira se é queen, casal ou solteiro."], "potes-vidro": ["potes de vidro com tampa hermética", "Vidro temperado com tampa de vedação boa conserva melhor. Veja se vai ao micro-ondas e ao freezer e se o kit tem tamanhos variados."]};
 const multi=i=>i.cat==="Decoração";
 const doRes=i=>Object.entries(reservas).filter(([k])=>k===i.id||k.startsWith(i.id+"~"));
@@ -177,7 +184,7 @@ function draw(){
   $("#prog").textContent=dbOk?`${n} de ${total} presentes já reservados`:dbOk===null?"Carregando reservas…":"";
   $("#aviso").textContent="";
   if(dbOk===false){const p=document.createElement("p");p.className="aviso";
-    p.textContent="As reservas não estão disponíveis neste momento. Tente novamente mais tarde.";$("#aviso").appendChild(p)}
+    p.textContent="As reservas não estão disponíveis neste momento. Tente novamente mais tarde."+(erroDb?" (detalhe: "+erroDb+")":"");$("#aviso").appendChild(p)}
   const g=$("#grid");g.textContent="";
   const cats=[...new Set(ITENS.map(x=>x.cat))],h=document.createElement("h2");h.className="cap";
   const sn=document.createElement("span");sn.className="num";sn.textContent=String(cats.indexOf(cat)+1).padStart(2,"0");h.append(sn,document.createTextNode(cat));g.appendChild(h);
@@ -197,11 +204,10 @@ function draw(){
       b.textContent="Reservado por "+r.nome+suf(r.tipo);el.appendChild(b);
       if(compraAberto===i.id)el.appendChild(compraBox(i));
       if(pixAberto===i.id)el.appendChild(pixBox(i));
-      if(isOwner){const f=document.createElement("button");f.className="free";f.textContent="liberar este item";
-        f.onclick=()=>col.doc(i.id).delete();el.appendChild(f)}
+      cancelar(el,i.id);
     }else{
       lista.forEach(([k,d])=>{const b=document.createElement("div");b.className="badge";b.textContent="Reservado por "+d.nome+suf(d.tipo);el.appendChild(b);
-        if(isOwner){const f=document.createElement("button");f.className="free";f.textContent="liberar";f.onclick=()=>col.doc(k).delete();el.appendChild(f)}});
+        cancelar(el,k);});
       const bt=document.createElement("div");bt.className="btns";
       if(dbOk){const rb=document.createElement("button");rb.className="btn";rb.textContent="Reservar";rb.setAttribute("aria-expanded",aberto===i.id);
         rb.onclick=()=>{const a=aberto===i.id;aberto=pixAberto=compraAberto=null;if(!a)aberto=i.id;msgErro="";render()};bt.appendChild(rb)}
@@ -325,11 +331,11 @@ chips();render();
 async function carregar(){
   try{
     const r=await fetch(SB()+"?select=id,nome,tipo,em",{headers:H()});
-    if(!r.ok)throw new Error(r.status);
+    if(!r.ok)throw new Error(r.status+" "+(await r.text()).slice(0,140));
     const novo={};(await r.json()).forEach(x=>{novo[x.id]={nome:x.nome,tipo:x.tipo,em:x.em}});
     const mudou=dbOk!==true||JSON.stringify(novo)!==JSON.stringify(reservas);
     reservas=novo;dbOk=true;if(mudou)render();
-  }catch(e){if(dbOk!==true){dbOk=false;render()}}
+  }catch(e){if(dbOk!==true){erroDb=String(e.message||e);dbOk=false;render()}}
 }
 if(!SUPABASE_URL||SUPABASE_URL.startsWith("COLE")){dbOk=false;render()}
 else{col=makeCol();carregar();setInterval(carregar,8000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)carregar()})}

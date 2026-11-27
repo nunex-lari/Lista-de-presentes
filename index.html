@@ -129,16 +129,18 @@ const ITENS=[
  {id:"lencol",cat:"Quarto",nome:"Lençol",preco:"R$ 90"},
  {id:"potes-vidro",cat:"Cozinha",nome:"Potes de vidro",preco:"R$ 80"}
 ];
-// ===== CONFIGURAÇÃO DO SUPABASE (cole os dois valores do painel: Project Settings > API) =====
-const SUPABASE_URL="https://krgvymxqkqyfnlupfvfv.supabase.co";      // ex.: https://abcdxyz.supabase.co
-const SUPABASE_KEY="sb_publishable_2AWooo1MH3uZMVyAEdOSUQ_a2vqIgdt";  // chave "anon public" (é pública por design)
+// ===== CONFIGURAÇÃO DO SUPABASE =====
+// Project URL e endpoint REST do projeto (Supabase > Project Settings > API).
+const SUPABASE_URL="https://krgvymxqkqyfnlupfvfv.supabase.co";
+const SUPABASE_REST_URL="https://krgvymxqkqyfnlupfvfv.supabase.co/rest/v1/";
+const SUPABASE_KEY="sb_publishable_2AWooo1MH3uZMVyAEdOSUQ_a2vqIgdt"; // publishable key: pode ficar no front-end.
 var erroDb="";
-const SB=()=>SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/reservas";
-const H=()=>{const h={apikey:SUPABASE_KEY,"Content-Type":"application/json"};if(SUPABASE_KEY.startsWith("eyJ"))h.Authorization="Bearer "+SUPABASE_KEY;return h}; // aceita a chave anon (eyJ...) ou a publishable (sb_publishable_...)
+const SB=()=>SUPABASE_REST_URL.replace(/\/$/,"")+"/reservas";
+const H=()=>{const h={apikey:SUPABASE_KEY,"Content-Type":"application/json"};if(SUPABASE_KEY.startsWith("eyJ"))h.Authorization="Bearer "+SUPABASE_KEY;return h}; // aceita chave anon (eyJ...) ou publishable (sb_publishable_...)
 function makeCol(){return{doc:id=>({
   async get(){const r=await fetch(SB()+"?id=eq."+encodeURIComponent(id)+"&select=id",{headers:H()});if(!r.ok)throw new Error("get "+r.status);return{exists:(await r.json()).length>0}},
   async set(d){const token=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Math.random()).slice(2)+Date.now();const r=await fetch(SB(),{method:"POST",headers:{...H(),Prefer:"return=minimal"},body:JSON.stringify({id,nome:d.nome,tipo:d.tipo,em:d.em,token})});if(!r.ok)throw new Error("set "+r.status);guardar(id,token);reservas[id]={nome:d.nome,tipo:d.tipo,em:d.em};setTimeout(render,0)},
-  async delete(){const t=minhas()[id];if(!t)throw new Error("sem permissão");const r=await fetch(SUPABASE_URL.replace(/\/$/,"")+"/rest/v1/rpc/cancelar_reserva",{method:"POST",headers:H(),body:JSON.stringify({p_id:id,p_token:t})});if(!r.ok||(await r.json())!==true)throw new Error("cancelar "+r.status)}
+  async delete(){const t=minhas()[id];if(!t)throw new Error("sem permissão");const r=await fetch(SUPABASE_REST_URL.replace(/\/$/,"")+"/rpc/cancelar_reserva",{method:"POST",headers:H(),body:JSON.stringify({p_id:id,p_token:t})});if(!r.ok||(await r.json())!==true)throw new Error("cancelar "+r.status)}
 })}}
 
 const $=s=>document.querySelector(s);
